@@ -63,19 +63,28 @@ main{padding:26px 0 64px;min-height:70vh}
 <style>
 .read{max-width:680px;margin:22px auto 0}.read p,.say p{font-family:'Gowun Batang',serif;font-size:18px;line-height:1.85;text-wrap:pretty}.read p+p{margin-top:12px}
 .lose{display:grid;grid-template-columns:47% 47%;justify-content:space-between;margin-top:22px}.lose div{border-top:1px solid var(--k);padding-top:10px;text-align:center}.lose b{display:block;font-size:15px;font-weight:600;color:var(--k)}.lose p{font-family:'Gowun Batang',serif;font-size:17px;text-wrap:balance}
-.say{padding:4px 6px 10px}.say p{font-size:17px;line-height:1.8}
+.say h3{margin:0 0 4px;text-align:center;font-size:14px;color:var(--k)}.say{padding:4px 6px 10px}.say p{font-size:17px;line-height:1.8}
 .src{text-align:left;padding:14px 20px 16px}.src>b{display:block;text-align:center}.src .fact{font-family:'Gowun Batang',serif;font-size:17px;margin-top:4px;text-wrap:pretty}.src .acts{justify-content:flex-start}
-.mat{border-top:1px solid var(--line);margin-top:12px;padding-top:11px}.mat h4{margin:0;font-size:16px;font-weight:600;line-height:1.5}.mat dl{margin:6px 0 0;display:grid;gap:5px;font-size:15px}.mat dt{font-weight:600;color:var(--k)}.mat dd{margin:0}
+.mat{border-top:1px solid var(--line);margin-top:12px;padding-top:11px}.fact1{display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 22px;border-top:1px solid var(--line);padding:14px 0 14px}.fact1 .when{font-family:'Gowun Batang',serif;font-weight:700;font-size:17px}.fact1 .when span{display:block;font:14px 'IBM Plex Sans KR',sans-serif;color:var(--soft)}.fact1 h3{font-size:18px;line-height:1.6;text-wrap:pretty}.fact1 dl{margin:8px 0;padding-left:14px;border-left:2px solid var(--ink);display:grid;gap:6px;font-size:15px}.fact1 dt{font-weight:600}.fact1 dd{margin:0}.fact1 .acts{justify-content:flex-start}.good{color:#1f5e3a}.warn{color:var(--bad)}.tally{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:12px}.tally b{font:700 22px 'Gowun Batang',serif}.grp{border-top:1px solid var(--line);margin-top:10px}.grp summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600}.used{padding:8px 0 12px 14px;border-left:2px solid var(--k);margin-bottom:12px}.used .s{font-size:17px;line-height:1.7}.used .lnk{text-align:left}.verdict{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}.veil{display:block;max-width:260px;max-height:260px;margin-top:10px;filter:blur(22px) grayscale(1);clip-path:inset(0)}.veil.off{filter:none;max-width:100%;max-height:none}.how{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}.how summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}.how ol{padding-left:22px;display:grid;gap:4px}input[type=date]{min-height:44px;border:0;border-bottom:1px solid #8a8a96;background:transparent}.mat blockquote{margin:8px 0 2px;padding:2px 0 2px 14px;border-left:2px solid var(--k);font-family:'Gowun Batang',serif;font-size:16px;line-height:1.7}.mat cite{display:block;font:14px 'IBM Plex Sans KR',sans-serif;color:var(--soft)}.mat h4{margin:0;font-size:16px;font-weight:600;line-height:1.5}.mat dl{margin:6px 0 0;display:grid;gap:5px;font-size:15px}.mat dt{font-weight:600;color:var(--k)}.mat dd{margin:0}
 .lib{border-top:1px solid var(--line);padding:14px 0 16px}.lib h3{font-size:18px;line-height:1.5}.use{display:flex;flex-wrap:wrap;gap:0 18px}.use button{min-height:44px;text-align:left;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
-@media(max-width:700px){.lose{grid-template-columns:100%;gap:14px}.src{padding:14px 16px 16px}.read p{font-size:17px}}
+@media(max-width:700px){.fact1{grid-template-columns:100%}.fact1 .when span{display:inline;margin-left:8px}.lose{grid-template-columns:100%;gap:14px}.src{padding:14px 16px 16px}.read p{font-size:17px}}
+</style>
+<style>
+.gap{border-left:2px solid var(--line);padding:4px 0 6px 14px;margin:10px 0;text-align:left}.gap .acts,.fact1 .acts,.mat .acts{justify-content:flex-start}.gap .task dl,.gap dl{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 12px;margin:6px 0;font-size:15px}.gap dt{font-weight:600}.gap dd{margin:0}
+.old{margin-top:8px;font-size:15px;text-align:left}.old>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;list-style:none}.old>summary::-webkit-details-marker{display:none}.old>div{border-left:2px solid var(--line);padding:2px 0 6px 14px;margin-bottom:8px}.old.c>summary{justify-content:center}
+.bal td:nth-child(n+2){font-family:'Gowun Batang',serif;font-weight:700;font-size:18px}.bal th:nth-child(n+2){white-space:nowrap}.bal td,.bal th{padding-block:8px}.tag{white-space:normal}
+input[type=date]{min-height:44px;border:1px solid #8a8a96;background:#fff;padding:6px 10px}.good{color:#1f6b3a}
 </style>
 <main><div class="wrap" id="view"><p class="c soft">불러오고 있습니다.</p></div></main>
 <footer class="wrap c soft sm" style="border-top:1px solid var(--line);padding-block:18px 40px">광고, 유료 기능, 후원금이 없는 비영리 사이트입니다.</footer>
 <div id="say" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
 <script src="rules.js"></script>
 <script src="data.js"></script>
 <script src="deep.js"></script>
 <script src="ai.js"></script>
+<script src="fact.js"></script>
+<script src="net.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
