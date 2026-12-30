@@ -30,7 +30,9 @@ const NET = {
     t.facts = (d.facts || []).map((f) => ({ id: 'f' + f.id, fid: f.id, d: f.d, kind: f.kind, t: f.t, who: f.who, lim: f.lim, also: f.also, refs: f.refs, mine: f.mine, hid: f.hid, seen: f.seen, by: by(f.mine), ck: ck(f), parted: f.parted, quotes: f.quotes, eff: f.eff, due: f.due, ver: f.ver, hist: f.hist, nall: f.nall, nspan: f.nspan, sp: f.sp, week: f.week, edits: f.edits, bare: f.bare }));
     return t;
   },
-  take(d) { this.data = d; this.me = d.me; this.raw = JSON.stringify(d); return { topic: d.topic ? this.tree(d.topic) : null, role: d.me && d.me.side ? (d.me.side > 0 ? 'p' : 'c') : 'r', ticket: d.me && d.me.side ? { [d.me.side > 0 ? 'p' : 'c']: d.me.tickets } : {}, cands: d.cands, vote: d.vote, records: [...d.records, enrich(sampleRecord())] }; },
+  take(d) { this.data = d; this.me = d.me; this.raw = JSON.stringify(d); return { topic: d.topic ? this.tree(d.topic) : null, role: d.me && d.me.side ? (d.me.side > 0 ? 'p' : 'c') : 'r', ticket: d.me && d.me.side ? { [d.me.side > 0 ? 'p' : 'c']: d.me.tickets } : {}, cands: d.cands, vote: d.vote, records: [...d.records, ...this.samples()] }; },
+  // 누구나 둘러볼 수 있는 예시 둘. 저장소에 있지 않고 이 사이트의 파일에 들어 있어서 아무도 고칠 수 없다
+  samples() { return this.ex || (this.ex = [{ ...enrich(firstTopic()), facts: seedFacts(), ex: '2026년 12월 30일 기준' }, { ...enrich(sampleRecord()), ex: '지어낸 토론' }]); },
   names: { google: 'Google', kakao: '카카오', github: 'GitHub' },
   bar() {
     const e = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), out = '<button data-act="logout">로그아웃</button>';
