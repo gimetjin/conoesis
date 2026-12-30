@@ -1,0 +1,35 @@
+// 사이트의 규칙을 계산하는 함수. 화면과 섞지 않는다.
+const DAY = 86400000;
+const PHASE = {
+  before: ['시작 전', '아직 시작하지 않았습니다.'],
+  prep: ['준비', '질문의 문구, 낱말의 뜻, 함께 출발하는 전제를 정합니다.'],
+  grow: ['가지 뻗기', '근거를 짝으로 올리고, 전제와 논리로 들어가 반론을 답니다.'],
+  nominate: ['마무리와 후보 접수', '주장 바로 아래에는 새 근거를 받지 않습니다. 반론에 답하면서 다음 주제의 후보를 냅니다.'],
+  vote: ['마무리와 투표', '남은 반론에 답하고, 다음 주제에 한 표를 던집니다.'],
+  end: ['두 달 끝', '토론을 기록으로 옮기고 새 주제를 엽니다.']
+};
+const ymd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const ko = (d) => (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+function schedule(start) {
+  const a = ymd(start), m = a.getMonth() + 2, last = new Date(a.getFullYear(), m + 1, 0).getDate();
+  const next = new Date(a.getFullYear(), m, Math.min(a.getDate(), last)); // 다음 주제가 시작하는 날
+  const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  return { start: a, grow: plus(a, 7), nominate: plus(next, -14), vote: plus(next, -7), next, end: plus(next, -1), plus };
+}
+function phaseOf(start, now) {
+  const s = schedule(start);
+  return now < s.start ? 'before' : now < s.grow ? 'prep' : now < s.nominate ? 'grow' : now < s.vote ? 'nominate' : now < s.next ? 'vote' : 'end';
+}
+const live = (a) => a.state === 'ok';
+// 답하지 못한 반론: 전제나 논리에 달린 반대 근거 가운데, 그 자신은 반박되지 않은 것
+function unanswered(a) { return [...a.p.B, ...a.l.B].filter((b) => live(b) && unanswered(b) === 0).length; }
+const blanks = (a) => [['전제', a.p.t], ['논리', a.l.t], ['출처', a.f]].filter((x) => !x[1]).map((x) => x[0]);
+const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+// 순서: 이의에 답하지 않은 것이 아래, 반론에 답하고 빈칸이 없는 것이 위. 같으면 날마다 바뀐다.
+function order(list, day) {
+  const r = (a) => (a.obj && a.obj.state === 'late' ? 4 : 0) + (unanswered(a) ? 2 : 0) + (blanks(a).length ? 1 : 0);
+  return [...list].sort((x, y) => r(x) - r(y) || hash(x.id + day) % 997 - hash(y.id + day) % 997);
+}
+// 투표: 접수된 순서대로 표를 늘어놓고, 마감 뒤 나온 공개 번호로 한 장을 뽑는다.
+function draw(ballots, number) { return ballots.length ? { at: Number(BigInt(number) % BigInt(ballots.length)) + 1, pick: ballots[Number(BigInt(number) % BigInt(ballots.length))] } : null; }
+if (typeof module !== 'undefined') module.exports = { schedule, phaseOf, unanswered, order, draw, blanks, ymd, ko, PHASE };
