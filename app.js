@@ -5,12 +5,12 @@ const KEY = 'nonjeung-v1', STAT = ['출처 있음', '아직 모름', '예측', '
 const Q5 = [['내용', '감정적인 단어를 빼면 남는 주장이 없다'], ['사실', '원래 자료와 다르다'], ['관련', '이것이 틀려도 위 문장의 답이 달라지지 않는다'], ['연결', '숨은 전제를 다 적어도 결론이 나오지 않는다'], ['대칭', '편을 바꾸면 다르게 판정할 것이다'], ['뜻', '그쪽 사람들의 뜻이 제대로 적히지 않았다']];
 const $ = (s, r) => (r || document).querySelector(s), esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t), or = (v, t) => (v ? esc(v) : `<span class="soft">${t}</span>`);
-const fresh = () => ({ topic: firstTopic(), records: [sampleRecord()], cands: firstCands(), vote: '', ticket: { p: 3, c: 3 }, form: {}, role: 'r', phase: '', seq: 0 });
+const fresh = () => ({ topic: enrich(firstTopic()), records: [enrich(sampleRecord())], cands: firstCands(), vote: '', ticket: { p: 3, c: 3 }, form: {}, role: 'r', phase: '', seq: 0 });
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.topic && s.records) return tidy(s); } catch (e) {} return fresh(); }
 // 예전 시험판에서 저장한 글을 지금 규칙에 맞춘다: 심사와 접기가 없어졌다.
-function tidy(s) { if (s.role === 'j') s.role = 'r'; const w = (n) => [...n.A, ...n.B].forEach((a) => { if (a.state === 'fold') a.state = 'ok'; if (a.obj && ['fight', 'split'].includes(a.obj.state)) { a.obj.state = 'both'; a.obj.ans = a.obj.ans || ''; } w(a.p); w(a.l); }); [s.topic, ...s.records].forEach((t) => [...t.p, ...t.c, ...t.deep].forEach(w)); return s; }
+function tidy(s) { if (s.role === 'j') s.role = 'r'; const w = (n) => [...n.A, ...n.B].forEach((a) => { if (a.state === 'fold') a.state = 'ok'; if (a.obj && ['fight', 'split'].includes(a.obj.state)) { a.obj.state = 'both'; a.obj.ans = a.obj.ans || ''; } w(a.p); w(a.l); }); [s.topic, ...s.records].forEach((t) => { [...t.p, ...t.c, ...t.deep].forEach(w); enrich(t); }); return s; }
 const opened = new Set(); // 원문을 열어 본 근거
-let S = load(), path = [], rec = -1, open = {}, tab = 'A', view = 'topic', msg = '', drawn = null, tmr;
+let lib = false, S = load(), path = [], rec = -1, open = {}, tab = 'A', view = 'topic', msg = '', drawn = null, tmr;
 SEQ = Math.max(SEQ, 100000 + (S.seq || 0));
 const save = () => { S.seq = SEQ - 100000; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { say('이 브라우저의 저장 공간이 부족해 저장하지 못했습니다. 사진을 줄여 주세요.'); } };
 const say = (t) => { $('#say').innerHTML = `<div class="toast">${esc(t)}</div>`; clearTimeout(tmr); tmr = setTimeout(() => { $('#say').textContent = ''; }, 5200); };
@@ -41,9 +41,29 @@ const stem = '<div class="stem"></div>';
 function deepList(t, ids, head, sub) { return `<section class="K mid c" style="margin-top:36px"><h2 style="font-size:22px">더 근본적인 질문</h2><p class="soft sm">${head}</p>${ids.map((i) => t.deep[i] ? `${stem}<button class="pill" data-go="q.${i}"><b style="font-size:18px">${esc(t.deep[i].t)}</b><span class="soft">${esc(t.deep[i].na)} / ${esc(t.deep[i].nb)}</span></button>` : '').join('')}${sub || ''}</section>`; }
 
 const web = (u) => (/^https:\/\/[^\s"'<>]+$/.test(u || '') ? u : ''), pic = (d) => (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d || '') ? d : '');
+const prose = (x, c) => (x ? `<div class="${c}">${String(x).split('\n').map((v) => `<p>${esc(v)}</p>`).join('')}</div>` : '');
+// 근거 하나에 붙은 자료들. 첫 자료는 근거 자신이 들고 있고(id), 나머지는 refs에 있다(id#순서).
+const mats = (a) => [...(a.src || a.url || a.img ? [{ id: a.id, n: a.src, k: a.k, d: a.d, url: a.url, img: a.img, q: a.q, no: a.no, st: a.st, ck: a.ck, by: a.by }] : []), ...(a.refs || []).map((r, i) => ({ ...r, id: a.id + '#' + i }))];
+const mat = (v) => { const [b, i] = v.split('#'), { a } = locate(b); return i === undefined ? a : a.refs[+i]; };
+function matHTML(m, ro) {
+  const u = web(m.url), im = pic(m.img), ck = m.ck || { ok: [], no: [] }, can = !ro && me() && m.by !== S.role && (u || im) && ![...ck.ok, ...ck.no.map((x) => x.by)].includes(S.role), kd = [m.k, m.d].filter(Boolean).join(' · ');
+  return `<div class="mat"><h4>${esc(m.n || '이름을 적지 않은 자료')}</h4><p class="sm soft">${kd ? esc(kd) + ' · ' : ''}<strong>${esc(m.st || '출처 확인 전')}</strong></p>${m.q || m.no ? `<dl>${m.q ? `<div><dt>이 자료가 말하는 것</dt><dd>${esc(m.q)}</dd></div>` : ''}${m.no ? `<div><dt>이 자료만으로 알 수 없는 것</dt><dd>${esc(m.no)}</dd></div>` : ''}</dl>` : ''}${u ? `<p><a class="lnk" style="display:inline-flex;align-items:center;font-size:15px" href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-act="seen" data-id="${m.id}">원문 열기</a></p>` : ''}${im ? `<details data-seen="${m.id}"><summary class="lnk" style="cursor:pointer;padding-top:9px">문서 사진 보기</summary><img src="${im}" alt="쓴 사람이 올린 문서 사진" style="display:block;max-width:100%;margin:8px auto 0"></details>` : ''}${ck.ok.length || ck.no.length ? `<p class="sm soft">직접 보고 확인한 사람 ${ck.ok.length} · 다르다고 한 사람 ${ck.no.length}</p>` : ''}${ck.no.map((x) => `<p class="sm">다르다고 한 까닭: ${esc(x.why)}</p>`).join('')}${can ? `<div class="acts"><button class="lnk" data-act="check" data-id="${m.id}">직접 보니 맞습니다</button><button class="lnk" data-act="differ" data-id="${m.id}">원문과 다릅니다</button></div>` : ''}${S.form.id === m.id && S.form.kind === 'differ' && !ro ? `${field('why', '어디가 다른가요?')}${errs()}<div class="row" style="margin-top:12px"><button class="btn on" data-act="differ-ok">다르다고 남기기</button><button class="btn" data-act="cancel">그만두기</button></div>` : ''}</div>`;
+}
 function srcHTML(a, ro) {
-  const id = a.id, u = web(a.url), im = pic(a.img), ck = a.ck || { ok: [], no: [] }, can = !ro && me() && a.by !== S.role && (u || im) && ![...ck.ok, ...ck.no.map((x) => x.by)].includes(S.role);
-  return `${stem}<div class="src"><b>출처</b><p class="s">${or(a.f, '아직 출처를 달지 않았습니다')}</p>${a.f ? `<p class="sm"><strong>${esc(a.st)}</strong> ${esc(a.src)}</p>` : ''}${u ? `<p><a class="lnk" style="display:inline-flex;align-items:center" href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-act="seen" data-id="${id}">원문 열기</a></p>` : ''}${im ? `<details data-seen="${id}"><summary class="lnk" style="cursor:pointer;padding-top:9px">문서 사진 보기</summary><img src="${im}" alt="쓴 사람이 올린 문서 사진" style="display:block;max-width:100%;margin:8px auto 0"></details>` : ''}${ck.ok.length || ck.no.length ? `<p class="sm soft">직접 보고 확인한 사람 ${ck.ok.length} · 다르다고 한 사람 ${ck.no.length}</p>` : ''}${ck.no.map((x) => `<p class="sm">다르다고 한 까닭: ${esc(x.why)}</p>`).join('')}${can ? `<div class="acts"><button class="lnk" data-act="check" data-id="${id}">직접 보니 맞습니다</button><button class="lnk" data-act="differ" data-id="${id}">원문과 다릅니다</button></div>` : ''}${S.form.id === id && S.form.kind === 'differ' && !ro ? `<div style="text-align:left">${field('why', '어디가 다른가요?')}${errs()}<div class="row" style="margin-top:12px"><button class="btn on" data-act="differ-ok">다르다고 남기기</button><button class="btn" data-act="cancel">그만두기</button></div></div>` : ''}</div>`;
+  const l = mats(a), on = S.form.kind === 'mat' && S.form.id === a.id && !ro;
+  return `${stem}<div class="src"><b>근거 자료${l.length ? ' ' + l.length : ''}</b>${a.f ? `<p class="fact">${esc(a.f)}</p>${a.st ? `<p class="sm"><strong>${esc(a.st)}</strong></p>` : ''}` : ''}${l.map((m) => matHTML(m, ro)).join('') || `<p class="soft sm" style="margin-top:6px;text-align:center">${a.f ? '아직 이 사실을 받쳐 줄 자료를 달지 않았습니다.' : '아직 자료를 달지 않았습니다. 생각만으로 세운 근거입니다.'}</p>`}
+  ${on ? `<div class="mat">${field('n', '자료의 이름', '기관이나 글의 이름, 날짜')}${field('url', '원문 주소', 'https://로 시작하는 주소')}${field('q', '이 자료가 말하는 것', '내 말로 한두 문장')}${field('no', '이 자료만으로 알 수 없는 것')}${photo('img')}${errs()}<div class="row" style="margin-top:14px"><button class="btn on" data-act="mat-ok">자료 올리기</button><button class="btn" data-act="cancel">그만두기</button></div></div>` : !ro && me() ? `<div class="acts" style="margin-top:8px"><button class="lnk" data-act="mat" data-id="${a.id}">자료 더하기</button></div>` : ''}</div>`;
+}
+// 주제 하나에 쓰인 자료를 모두 모은 화면
+const KINDS = ['원문', '판례', '법 조문', '통계', '연구', '보도', '책'];
+function gather(t) {
+  const m = new Map(); every(t, (a, p) => { if (shown(a)) mats(a).forEach((r) => { const k = r.url || r.n || r.id; if (!m.has(k)) m.set(k, { ...r, use: new Map() }); const u = m.get(k).use; if (!u.has(a.t)) u.set(a.t, addr(p) + '|' + a.id); }); });
+  return [...m.values()].sort((x, y) => y.use.size - x.use.size);
+}
+function pageLib(t) {
+  const all = gather(t), by = (k) => all.filter((r) => (KINDS.includes(r.k) ? r.k : '그 밖의 자료') === k); let none = 0, n = 0; const seen = new Set(); every(t, (a) => { if (seen.has(a.t)) return; seen.add(a.t); n++; if (!mats(a).length) none++; });
+  return `<div class="mid page"><p class="soft"><button class="lnk" style="font-weight:400" data-act="lib-off">토론으로 돌아가기</button></p><h1>근거 자료</h1><p class="lead">이 주제에 쓰인 자료 ${all.length}개를 모았습니다. 같은 자료를 양쪽이 다르게 읽기도 합니다. 어디에 쓰였는지 눌러서 견주어 보세요.</p><p class="soft sm">근거와 반론 ${n}개 가운데 ${none}개에는 자료가 없습니다. 생각과 비유로만 세운 것이니 더 조심해서 읽어 주세요.</p>
+  ${[...KINDS, '그 밖의 자료'].map((k) => { const l = by(k); return l.length ? `<h2>${k} ${l.length}</h2>${l.map((r) => { const u = web(r.url), us = [...r.use]; return `<div class="lib"><h3>${esc(r.n || '이름을 적지 않은 자료')}</h3><p class="sm soft">${[r.d, r.st || '출처 확인 전'].filter(Boolean).map(esc).join(' · ')}${u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">원문 열기</a>` : ''}</p>${r.no ? `<p class="sm">알 수 없는 것: ${esc(r.no)}</p>` : ''}<div class="use">${us.slice(0, open['u' + r.id] ? 99 : 5).map(([a, v]) => `<button data-act="jump" data-id="${v}">${esc(a)}</button>`).join('')}${us.length > 5 && !open['u' + r.id] ? `<button data-act="more-use" data-id="${r.id}">그 밖의 ${us.length - 5}곳</button>` : ''}</div></div>`; }).join('')}` : ''; }).join('') || '<p>아직 자료가 없습니다.</p>'}</div>`;
 }
 function argHTML(a, i, k, p) {
   const id = a.id, on = open[id] === undefined ? i === 0 : open[id], ro = rec !== -1, un = unanswered(a), tags = [], o = a.obj;
@@ -54,14 +74,14 @@ function argHTML(a, i, k, p) {
   const part = (w, nm) => `${stem}<button class="pill" data-in="${id}.${w}"><span><strong>${nm}</strong></span><span class="s" style="color:var(--ink)">${or(a[w].t, '아직 적지 않았습니다')}</span><span><u>파고들기</u> ${count(a[w])}</span></button>`;
   const mine = me() && a.eff === me(), acts = ro || !me() ? '' : `<div class="acts">${mine ? `<button class="lnk" data-act="edit" data-id="${id}">스스로 고치기</button>` : `<button class="lnk" data-act="object" data-id="${id}">이의 제기</button>`}</div>`;
   const talk = o && on && (o.state === 'both' || o.state === 'late') ? `<div class="talk"><p><strong>이의</strong> ${esc(o.q)}</p><p class="s">${esc(o.why)}</p><p class="soft sm">거둘 조건: ${esc(o.cond)}</p>${o.state === 'both' ? `<p style="margin-top:10px"><strong>답</strong></p><p class="s">${esc(o.ans || '답을 적지 않았습니다.')}</p><p class="soft sm">생각을 바꿀 조건: ${esc(o.cond2)}</p><p class="soft sm" style="margin-top:8px">어느 쪽이 맞는지는 읽는 분이 판단합니다.</p>` : '<p class="soft sm" style="margin-top:8px">7일이 지나도록 답이 없습니다.</p>'}</div>` : '';
-  return `<article class="arg" id="${id}"><button data-act="fold" data-id="${id}" aria-expanded="${on}"><i>근거 <em>${on ? '접기' : '펼치기'}</em></i><b>${esc(a.t)}</b></button>${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}${on ? `${part('p', '전제')}${part('l', '논리')}${srcHTML(a, ro)}` : ''}${talk}${acts}${S.form.id === id && !ro ? formFor(a) : ''}</article>`;
+  return `<article class="arg" id="${id}"><button data-act="fold" data-id="${id}" aria-expanded="${on}"><i>근거 <em>${on ? '접기' : '펼치기'}</em></i><b>${esc(a.t)}</b></button>${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}${on ? `${prose(a.x, 'say')}${part('p', '전제')}${part('l', '논리')}${srcHTML(a, ro)}` : ''}${talk}${acts}${S.form.id === id && !ro ? formFor(a) : ''}</article>`;
 }
 const field = (n, t, sub, ph) => `<label class="f" for="f-${n}">${t}${sub ? `<small>${sub}</small>` : ''}</label><textarea id="f-${n}" data-f="${n}" rows="1" placeholder="${esc(ph || '')}">${esc(S.form[n] || '')}</textarea>`;
 const pickOne = (n, t, list) => `<label class="f" for="f-${n}">${t}</label><select id="f-${n}" data-f="${n}"><option value="">고르세요</option>${list.map((o) => `<option${S.form[n] === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
 const photo = (n) => `<p style="margin-top:12px;font-weight:600">문서 사진</p><p class="soft sm">종이 문서라면 찍어서 붙입니다. 주민등록번호, 주소, 얼굴처럼 사람을 알아볼 수 있는 부분은 가리고 올려 주세요.</p>${pic(S.form[n]) ? `<img src="${S.form[n]}" alt="붙인 문서 사진" style="display:block;max-width:180px;margin-top:8px"><button class="lnk" data-act="unpic" data-id="${n}">사진 빼기</button>` : `<label class="btn" for="f-${n}" style="margin-top:8px;cursor:pointer">사진 고르기</label><input type="file" accept="image/*" id="f-${n}" data-pic="${n}" style="position:absolute;width:1px;height:1px;opacity:0">`}`;
 const errs = () => (S.form.err ? `<p class="err">${esc(S.form.err)}</p>` : '');
 function formFor(a) {
-  if (S.form.kind === 'edit') return `<div class="panel"><h2>스스로 고치기</h2><p class="soft sm">먼저 고치면 자리는 그대로이고 ‘스스로 고침’만 남습니다.</p>${field('t', '핵심 문장')}${field('p', '전제')}${field('l', '논리')}${field('f', '확인할 수 있는 사실')}${field('src', '원출처의 이름')}${field('url', '원문 주소', 'https://로 시작하는 주소')}${photo('img')}${errs()}<div class="row" style="margin-top:16px"><button class="btn on" data-act="edit-ok">고친 글 올리기</button><button class="btn" data-act="cancel">그만두기</button></div></div>`;
+  if (S.form.kind === 'edit') return `<div class="panel"><h2>스스로 고치기</h2><p class="soft sm">먼저 고치면 자리는 그대로이고 ‘스스로 고침’만 남습니다.</p>${field('t', '핵심 문장')}${field('x', '풀어 쓰기')}${field('p', '전제')}${field('l', '논리')}${field('f', '확인할 수 있는 사실')}${field('src', '원출처의 이름')}${field('url', '원문 주소', 'https://로 시작하는 주소')}${photo('img')}${errs()}<div class="row" style="margin-top:16px"><button class="btn on" data-act="edit-ok">고친 글 올리기</button><button class="btn" data-act="cancel">그만두기</button></div></div>`;
   if (S.form.kind === 'object') return `<div class="panel"><h2>이의 제기</h2><p class="soft sm">남은 이의 제기권은 ${S.ticket[S.role]}장입니다. 글이 고쳐지면 한 장이 돌아옵니다. 상대가 답하면 이의와 답이 나란히 남습니다.</p>${pickOne('q', '무엇이 문제인가요?', Q5.map((q) => q[0] + ': ' + q[1]))}${field('why', '왜 그런가요?', '확인할 수 있는 자료나 문장을 적어 주세요.')}${field('cond', '무엇이 나오면 이의를 거두겠습니까?')}${errs()}<div class="row" style="margin-top:16px"><button class="btn on" data-act="object-ok">이의 내기</button><button class="btn" data-act="cancel">그만두기</button></div></div>`;
   return '';
 }
@@ -74,12 +94,13 @@ function timeline(t) {
 function pageTopic() {
   const t = T(), ro = rec !== -1, isAi = rec === -2;
   if (path.length && !at(t, path)) path = [];
+  if (lib) return pageLib(t);
   if (path.length) return pageNode(t, ro);
   const ph = phase(), wait = ro ? '' : ph === 'before' ? `${ko(schedule(t.start).start)}에 시작합니다. 지금은 둘러보며 시험할 수 있습니다.` : PHASE[ph][1];
   const col = (s) => `<section class="side ${s === 'p' ? 'P' : 'C'}" aria-label="${who[s]}"><h2>${who[s]}</h2>${t[s].map((n, i) => `${stem}<button class="pill" data-go="${s}.${i}"><b>${esc(n.t)}</b><span>${count(n)}</span></button>`).join('')}</section>`;
   return `${isAi ? aiHead() : ro ? recordHead(t) : ''}<div class="K oval"><p>${isAi ? 'AI가 채운 초안' : ro ? '토론 기록' : '지금 토론하는 주제'}</p><h1>${esc(t.title)}</h1></div>${curve(21.5)}<div class="two">${col('p')}${col('c')}</div><div style="height:10px"></div>${curve(21.5, 1)}<div style="margin-top:-36px">${deepList(t, t.deep.map((_, i) => i), t.deep.length ? '사실과 논리를 모두 따져도 마지막에 남는 질문입니다.' : '아직 적지 않았습니다. 준비 기간에 양쪽이 함께 정합니다.')}</div>
-  <section class="sec mid c"><h3 style="font-size:17px">양쪽이 함께 출발하는 전제</h3><p class="s" style="font-size:18px">${esc(t.common)}</p>${t.note ? `<p class="soft sm" style="margin-top:12px">${esc(t.note)}</p>` : ''}</section>
-  ${isAi ? aiTail(t) : ro ? recordTail(t) : `<section class="sec mid"><h2 style="font-size:22px">두 달의 흐름</h2><p>${esc(wait)}</p>${timeline(t)}<p class="soft sm">두 달이 지나면 이 토론은 지워지지 않고 <a href="#records">토론 기록</a>으로 남습니다. 그리고 새 주제가 열립니다.</p></section>${ph === 'end' ? closeForm() : ''}`}`;
+  <section class="sec mid c"><h3 style="font-size:17px">양쪽이 함께 출발하는 전제</h3><p class="s" style="font-size:18px">${esc(t.common)}</p><p style="margin-top:18px"><button class="btn" data-act="lib">근거 자료 ${gather(t).length}개 모아 보기</button></p>${t.note ? `<p class="soft sm" style="margin-top:12px">${esc(t.note)}</p>` : ''}</section>
+  ${isAi ? digBox(t, digNext(t), 1) + aiTail(t) : ro ? recordTail(t) : `<section class="sec mid"><h2 style="font-size:22px">두 달의 흐름</h2><p>${esc(wait)}</p>${timeline(t)}<p class="soft sm">두 달이 지나면 이 토론은 지워지지 않고 <a href="#records">토론 기록</a>으로 남습니다. 그리고 새 주제가 열립니다.</p></section>${ph === 'end' ? closeForm() : ''}`}`;
 }
 function pageNode(t, ro) {
   const n = at(t, path), q = path.length === 1 && path[0][0] === 'q', [lb, ck] = label(t, path), pol = polarity(t, path), noPol = path[0][0] === 'q';
@@ -91,10 +112,10 @@ function pageNode(t, ro) {
   let ids = n.dq || [], far = false; for (let i = path.length - 1; i > 0 && !ids.length && !q; i--) { const u = at(t, path.slice(0, i)); ids = u.dq && u.dq.length ? u.dq : i === 1 && noPol ? [path[0][1]] : []; far = true; }
   const last = path.length > 1 ? at(t, path.slice(0, -1)) : null, pa = last && find(last, path[path.length - 1][0]);
   return `${rec === -2 ? aiHead() : ''}<div class="deep"><nav class="trail" aria-label="지금까지 내려온 길">${vis.map(([k, a, b, d], i) => `<div class="${k}"><button data-up="${d}"><b>${a}</b> <span class="s">${esc(cut(b, 46))}</span></button></div><div class="${(vis[i + 1] || [ck])[0]}">${stem}</div>`).join('')}</nav>
-  <div class="${ck} oval"><p>${lb}</p><h1>${esc(n.t)}</h1></div>${curve(23.5)}
+  <div class="${ck} oval"><p>${lb}</p><h1>${esc(n.t)}</h1></div>${prose(n.x, 'read') || (pa && pa.x ? `<div class="read"><p class="soft sm" style="font-family:inherit;font-size:15px">이 문장은 ‘${esc(pa.t)}’라는 근거의 ${path[path.length - 1][1] === 'p' ? '전제' : '논리'}입니다.</p>${pa.x.split('\n').map((v) => `<p>${esc(v)}</p>`).join('')}</div>` : '')}${q && (n.la || n.lb) ? `<div class="lose mid"><div class="P"><b>‘${esc(names[0])}’를 고르면 포기하는 것</b><p>${esc(n.la)}</p></div><div class="C"><b>‘${esc(names[1])}’를 고르면 포기하는 것</b><p>${esc(n.lb)}</p></div></div>` : ''}${curve(23.5)}
   <div class="tabs">${['A', 'B'].map((s, i) => `<button class="${i ? 'C' : 'P'}" data-tab="${s}" aria-pressed="${tab === s}">${esc(names[i])} ${n[s].filter(shown).length}</button>`).join('')}</div>
   <div class="two n"><div class="hint"><svg viewBox="0 0 120 20" width="110" height="18" aria-hidden="true"><path d="M12 14C40 3 80 3 108 14M20 5L11 14L23 17M100 5L109 14L97 17" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>서로에 대한 반론은<br>전제나 논리로 들어가 답니다</div>${col('A', 0)}${col('B', 1)}</div>
-  ${ro ? '' : writeBox(n, q, waits)}
+  ${rec === -2 && n.t ? digBox(t, [path]) : ro ? '' : writeBox(n, q, waits)}
   <section class="sec mid c"><h3 style="font-size:17px">${path.length > 1 ? '이 문장이 무너지면' : q ? '이 질문을 볼 때' : '이 주장이 무너지거나 서면'}</h3><p class="s" style="font-size:18px;text-wrap:balance">${path.length > 1 ? `바로 위의 근거 ‘${esc(pa.t)}’\u2060도 함께 흔들립니다.` : esc(n.back || (q ? '사실로 답이 정해지지 않습니다. 어느 대답을 고르는지에 따라 앞의 주장들이 다르게 보입니다.' : '아직 적지 않았습니다.'))}</p></section>
   ${ids.length ? deepList(t, ids, far ? '이 가지를 끝까지 따라가면 이 질문에 닿습니다.' : '사실과 논리를 모두 따져도 이 질문이 남습니다.') : ''}
   <div class="row mid" style="margin-top:30px"><button class="btn on" style="flex:1 1 200px" data-up="${path.length > 1 ? path.length - 1 : ''}">한 단계 위로</button><button class="btn" style="flex:1 1 200px" data-up="">${ro && rec >= 0 ? '기록의 첫 화면으로' : '첫 화면으로'}</button></div></div>`;
@@ -103,7 +124,7 @@ function writeBox(n, q, waits) {
   const w = waits ? `<p class="note">상대편의 확인을 기다리는 짝이 ${waits}개 있습니다. <a href="#todo">확인할 일 보기</a></p>` : '';
   const ph = phase(), late = (ph === 'nominate' || ph === 'vote' || ph === 'end') && path.length === 1;
   if (S.form.kind !== 'pair') return `<div class="mid">${late ? '<p class="note" style="margin-top:26px">마지막 2주에는 이 자리에 새 근거를 받지 않습니다. 전제나 논리로 들어가 반론에 답할 수 있습니다.</p>' : `<button class="dash" data-act="pair">근거를 짝으로 쓰기</button>`}${w}</div>`;
-  const f = S.form, my = f.side, half = (s, mine) => { const k = s === 'A' ? 'a' : 'b'; return `<div class="side ${s === 'A' ? 'P' : 'C'}"><h2>${mine ? '내 쪽 근거' : '상대 쪽 근거'}: ${q ? esc(s === 'A' ? n.na : n.nb) : s === 'A' ? '이 문장이 맞다' : '이 문장이 틀렸다'}</h2><p class="soft sm">${mine ? '가장 자신 있는 까닭 하나만 씁니다.' : '상대편이 “내 말이 바로 그거야”라고 할 만큼 강하게 씁니다.'}</p>${field(k + 't', '핵심 문장', '', '왜냐하면…')}${field(k + 'p', '전제', '말없이 믿고 있는 것')}${field(k + 'l', '논리', '전제에서 왜 이 근거가 나오나요?', '그러므로…')}${field(k + 'f', '확인할 수 있는 사실', '없으면 비워 두세요.')}${pickOne(k + 's', '사실의 상태', STAT)}${field(k + 'src', '원출처의 이름')}${field(k + 'url', '원문 주소', 'https://로 시작하는 주소')}${photo(k + 'img')}</div>`; };
+  const f = S.form, my = f.side, half = (s, mine) => { const k = s === 'A' ? 'a' : 'b'; return `<div class="side ${s === 'A' ? 'P' : 'C'}"><h2>${mine ? '내 쪽 근거' : '상대 쪽 근거'}: ${q ? esc(s === 'A' ? n.na : n.nb) : s === 'A' ? '이 문장이 맞다' : '이 문장이 틀렸다'}</h2><p class="soft sm">${mine ? '가장 자신 있는 까닭 하나만 씁니다.' : '상대편이 “내 말이 바로 그거야”라고 할 만큼 강하게 씁니다.'}</p>${field(k + 't', '핵심 문장', '', '왜냐하면…')}${field(k + 'x', '풀어 쓰기', '왜 그렇게 생각하는지 서너 문장으로 씁니다. 그 말을 믿지 않는 사람에게 말하듯 써 보세요.')}${field(k + 'p', '전제', '말없이 믿고 있는 것')}${field(k + 'l', '논리', '전제에서 왜 이 근거가 나오나요?', '그러므로…')}${field(k + 'f', '확인할 수 있는 사실', '없으면 비워 두세요.')}${pickOne(k + 's', '사실의 상태', STAT)}${field(k + 'src', '근거 자료의 이름', '자료가 더 있으면 공개된 뒤에 ‘자료 더하기’로 붙일 수 있습니다.')}${field(k + 'url', '원문 주소', 'https://로 시작하는 주소')}${field(k + 'no', '이 자료만으로 알 수 없는 것')}${photo(k + 'img')}</div>`; };
   return `<div class="panel"><h2>근거를 짝으로 쓰기</h2><p class="soft sm">한 사람이 양쪽 글을 하나씩 씁니다. 상대편의 다른 사람이 자기 쪽 글을 보고 “내 뜻이 맞다”고 하면 두 글이 함께 공개됩니다.</p><div class="two">${half('A', my === 'A')}${half('B', my === 'B')}</div>${errs()}<div class="row" style="margin-top:18px"><button class="btn on" data-act="pair-ok">짝으로 올리기</button><button class="btn" data-act="cancel">그만두기</button></div></div>`;
 }
 
@@ -117,7 +138,7 @@ function tasks() {
   });
   return out;
 }
-const words = (a) => `<dl><dt>핵심</dt><dd>${esc(a.t)}</dd><dt>전제</dt><dd>${esc(a.p.t)}</dd><dt>논리</dt><dd>${esc(a.l.t)}</dd>${a.f ? `<dt>사실</dt><dd>${esc(a.f)} <span class="tag K">${esc(a.st)}</span> ${esc(a.src)}</dd>` : ''}</dl>`;
+const words = (a) => `<dl><dt>핵심</dt><dd>${esc(a.t)}</dd>${a.x ? `<dt>설명</dt><dd>${esc(a.x)}</dd>` : ''}<dt>전제</dt><dd>${esc(a.p.t)}</dd><dt>논리</dt><dd>${esc(a.l.t)}</dd>${a.f ? `<dt>사실</dt><dd>${esc(a.f)} <span class="tag K">${esc(a.st)}</span> ${esc(a.src)}</dd>` : ''}</dl>`;
 function pageTodo() {
   const list = tasks(), S2 = (a) => (a.eff > 0 ? 'P' : 'C'), F = S.form;
   const one = ([k, a, p]) => {
@@ -156,6 +177,27 @@ const closeForm = () => `<section class="panel mid" style="max-width:800px"><h2>
 // ── AI로 다른 주제 채우기
 const aiHead = () => `<p class="c soft" style="margin-bottom:14px">${{ off: '<b>AI가 웹 검색 없이 기억으로만 쓴 초안입니다.</b> 출처가 없으니 더 조심해서 읽어 주세요', nourl: '<b>출처 주소가 하나도 없는 AI 초안입니다.</b> 웹 검색을 하지 않았을 수 있습니다' }[S.ai && S.ai.how] || 'AI가 웹 검색으로 채운 초안입니다. 사람이 확인하지 않았습니다'} · <button class="lnk" style="font-weight:400" data-act="ai-leave">AI 화면으로</button></p>`;
 const aiTail = (t) => `<section class="sec mid page"><h2 style="margin-top:0">AI가 찾지 못했다고 한 것</h2>${t.missing.length ? `<ul>${t.missing.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>AI가 아무것도 적지 않았습니다. 빠진 것이 없다는 뜻은 아닙니다. “무엇을 찾지 못했어?”라고 다시 물어보세요.</p>'}<p class="soft sm" style="margin-top:14px">이 가지는 이 브라우저에만 있고 토론에는 올라가지 않습니다. 토론에 쓰려면 출처를 직접 열어 본 뒤 내 말로 다시 적어 주세요.</p></section>`;
+// 가지의 자리를 글자로 적는다: p.0/a12.l 은 찬성 첫 주장 > 근거 a12의 논리
+const addr = (p) => p.map((x) => x.join('.')).join('/'), unaddr = (v) => String(v).split('/').map((x, i) => { const [a, b] = x.split('.'); return i ? [a, b] : [a, +b]; });
+const look = (t) => (v) => { try { const p = unaddr(v); if (!['p', 'c', 'q'].includes(p[0][0]) || p.slice(1).some((x) => x[1] !== 'p' && x[1] !== 'l')) return null; const n = at(t, p); return n ? { n, eff: polarity(t, p) } : null; } catch (e) { return null; } };
+const spot = (t, p) => { const n = at(t, p), trail = []; for (let i = 1; i < p.length; i++) { const u = p.slice(0, i), a = find(at(t, u), p[i][0]); trail.push(`${label(t, u)[0]}: ${at(t, u).t}`, `그 근거: ${a.t}`); } if (p.length > 1) trail.push(`이 문장은 그 근거의 ${p[p.length - 1][1] === 'p' ? '전제' : '논리'}다`); return { at: addr(p), trail, t: n.t, q: p.length === 1 && p[0][0] === 'q' ? [n.na, n.nb] : null, A: n.A.map((a) => a.t), B: n.B.map((a) => a.t) }; };
+const total = (t) => { let n = 0; every(t, () => n++); return n; };
+// 다음에 팔 곳: 아직 얕은 주장을 양쪽에서 하나씩, 그다음 더 근본적인 질문, 그다음 아직 답이 없는 반론
+function digNext(t) {
+  const thin = (s) => roots(t, s).map((n, i) => ({ n, p: [[s, i]] })).filter((x) => !x.n.dug).sort((x, y) => x.n.A.length + x.n.B.length - y.n.A.length - y.n.B.length), P = thin('p'), C = thin('c');
+  const cl = P.length && C.length ? [P[0], C[0]] : [...P, ...C].slice(0, 2); if (cl.length) return cl.map((x) => x.p);
+  const q = thin('q').slice(0, 2); if (q.length) return q.map((x) => x.p);
+  const bare = [], more = []; every(t, (a, p, n, k) => { const l = [...p, [a.id, 'l']]; if (!a.l.t || a.l.dug || a.l.A.length + a.l.B.length + a.p.B.length) return; (p.length > 1 && k === 'B' ? bare : more).push(l); });
+  return [...bare, ...more].sort((x, y) => x.length - y.length).slice(0, 3);
+}
+function digBox(t, spots, all) {
+  if (!spots.length) return ''; const ids = spots.map(addr).join(','), cl = [...t.p, ...t.c], dug = cl.filter((n) => n.dug).length;
+  return `<section class="sec mid page" id="dig"><h2 style="margin-top:0">AI로 더 깊이 파기</h2><p>${all ? `지금 근거와 반론이 ${total(t)}개 있고, 주장 ${cl.length}개 가운데 ${dug}개를 깊게 팠습니다. ${dug < cl.length ? '한 번에 두 주장씩 팝니다.' : '이제 더 안쪽을 팝니다.'}` : '이 문장의 근거와 반론만 더 찾습니다.'}</p>
+  ${all ? `<p style="margin-top:12px"><b>다음에 팔 곳</b></p><ul>${spots.map((p) => `<li>${esc(label(t, p)[0])}: ${esc(at(t, p).t)}</li>`).join('')}</ul>` : ''}
+  <div class="row" style="margin-top:14px"><button class="btn on" data-act="dig-copy" data-id="${ids}">더 파는 글 복사하기</button></div>
+  <details style="margin-top:6px"><summary class="lnk" style="cursor:pointer;padding-top:9px">글 미리 보기</summary><textarea id="dig-p" readonly aria-label="AI에게 줄 글" style="field-sizing:fixed;height:240px;border:1px solid #8a8a96;padding:12px 14px;font-family:'IBM Plex Sans KR',sans-serif;font-size:15px">${esc(digPrompt(t.title, spots.map((p) => spot(t, p))))}</textarea></details>
+  <label class="f" for="dig-a">AI의 답<small>앞의 대화에 이어서 물어봐도 되고 새 대화에서 물어봐도 됩니다. 답을 모두 복사해 붙여 넣으세요.</small></label><textarea id="dig-a" rows="3" style="field-sizing:fixed;height:110px;border:1px solid #8a8a96;padding:12px 14px"></textarea><p class="err" id="dig-err" role="alert"></p><div class="row" style="margin-top:12px"><button class="btn on" data-act="dig-ok">가지에 붙이기</button></div></section>`;
+}
 function pageAi() {
   const pr = aiPrompt(S.aiq || '', S.aim || '', S.aik !== 'text');
   return `<div class="mid page"><h1>AI로 확인하기</h1><p class="lead">여기에 없는 주제를 AI에게 웹 검색으로 채우게 하는 방법입니다. 아래 글을 복사해 웹 검색이 되는 AI에 붙여 넣으세요.</p>
@@ -165,7 +207,7 @@ function pageAi() {
   <label class="f" for="ai-k">받고 싶은 모양</label><select id="ai-k" data-ai="aik"><option value="tree">이 사이트의 가지로 보기</option><option value="text" ${S.aik === 'text' ? 'selected' : ''}>그냥 글로 읽기</option></select>
   <h2>2. 이 글을 복사해 AI에게 줍니다</h2><textarea id="prompt" readonly aria-label="AI에게 줄 글" style="field-sizing:fixed;height:320px;border:1px solid #8a8a96;padding:14px 16px;font-family:'IBM Plex Sans KR',sans-serif;font-size:15px;resize:vertical">${esc(pr)}</textarea><div class="row" style="margin-top:12px"><button class="btn on" data-act="ai-copy">글 복사하기</button></div>
   <section class="page" style="background:#f4f4f6;padding:16px 20px;margin-top:24px"><p><b>AI가 검색을 못 한다고 하면</b></p><ul><li><b>ChatGPT:</b> 입력 칸의 <b>+</b>에서 <b>웹 검색</b>을 고릅니다.</li><li><b>Claude:</b> 입력 칸의 <b>+</b>에서 <b>웹 검색</b>을 켭니다. 그 항목이 없으면 따로 켜지 않아도 됩니다.</li><li><b>다른 AI:</b> 입력 칸 근처에서 ‘웹’이나 ‘검색’ 단추를 찾아 켭니다.</li></ul><p>켠 뒤에는 <b>새 대화</b>에 글을 다시 붙여 넣으세요.</p></section>
-  <div id="ai-paste" ${S.aik === 'text' ? 'hidden' : ''}><h2>3. AI의 답을 붙여 넣으면 가지로 펼쳐집니다</h2><label class="f" for="ai-a">AI의 답<small>처음부터 끝까지 모두 복사해 붙여 넣으세요. 이 브라우저에만 저장됩니다.</small></label><textarea id="ai-a" rows="3" style="field-sizing:fixed;height:120px;border:1px solid #8a8a96;padding:12px 14px"></textarea><p class="err" id="ai-err" role="alert"></p><div class="row" style="margin-top:12px"><button class="btn on" data-act="ai-open">가지로 펼치기</button>${S.ai ? `<button class="btn" data-act="ai-last">지난번 가지 보기: ${esc(cut(S.ai.title, 22))}</button>` : ''}</div></div>
+  <div id="ai-paste" ${S.aik === 'text' ? 'hidden' : ''}><h2>3. AI의 답을 붙여 넣으면 가지로 펼쳐집니다</h2><label class="f" for="ai-a">AI의 답<small>처음부터 끝까지 모두 복사해 붙여 넣으세요. 이 브라우저에만 저장됩니다.</small></label><textarea id="ai-a" rows="3" style="field-sizing:fixed;height:120px;border:1px solid #8a8a96;padding:12px 14px"></textarea><p class="err" id="ai-err" role="alert"></p><div class="row" style="margin-top:12px"><button class="btn on" data-act="ai-open">가지로 펼치기</button></div>${S.ai ? `<p style="margin-top:22px"><b>지난번 가지</b></p><div class="row" style="margin-top:8px">${[S.ai, ...(S.aiOld || [])].map((x, i) => `<button class="btn" data-act="ai-last" data-id="${i}">${esc(cut(x.title, 26))} · ${total(x)}개</button>`).join('')}</div>` : ''}<h2>4. 원하는 만큼 더 깊게 팝니다</h2><p>처음 답은 넓게 펼치는 데 그칩니다. 한 번에 모두 시키면 답이 중간에 잘리기 때문입니다. 펼친 가지 아래의 <b>AI로 더 깊이 파기</b>에서 글을 복사해 AI에게 주고, 답을 붙이면 가지가 자랍니다. 되풀이할수록 깊어집니다. 궁금한 문장 하나만 골라 들어가서 파도 됩니다.</p></div>
   <h2>꼭 알아둘 점</h2>
   <h3 style="font-size:18px;margin-top:14px">웹에 보이는 것만 압니다</h3><ul><li>돈을 내거나 로그인해야 보이는 논문과 기사, 책, 종이 문서, 공개되지 않은 자료는 대부분 빠집니다.</li><li>긴 자료는 앞부분이나 요약만 읽고 답하기도 합니다. 깊은 내용은 잘려 있다고 생각하세요.</li><li>검색에 잘 걸리는 말이 많이 실립니다. 많이 나온다고 맞는 것은 아닙니다.</li></ul>
   <h3 style="font-size:18px;margin-top:18px">AI는 그럴듯하게 틀립니다</h3><ul><li>없는 출처나 숫자를 만들어 내기도 하고, 있는 출처의 뜻을 잘못 옮기기도 합니다. 틀릴 때도 말투는 자신 있습니다.</li><li>묻는 말에 따라 답이 달라집니다. 같은 주제를 거꾸로도 물어보세요.</li><li>무엇을 빠뜨렸는지 스스로 잘 모릅니다.</li></ul>
@@ -189,8 +231,8 @@ const pageRules = () => `<div class="page"><div class="mid"><h1>이용자 규칙
   <div class="mid"><h2>이 규칙으로도 막지 못하는 것</h2><ul><li>내 글이 읽히는 데 관심이 없고 망치기만 하려는 사람은 규칙으로 움직이기 어렵습니다. 여러 이름을 만드는 일도 완전히 막지는 못합니다.</li><li>반대편인 척하는 사람이 약한 글을 “내 뜻이 맞다”고 해 줄 수 있습니다. 그 글을 본 진짜 당사자가 고치거나 이의를 내야 바로잡힙니다.</li><li>심사가 없으므로 틀린 글이 곧바로 사라지지 않습니다. 대신 이의와 답이 옆에 남습니다.</li><li>한쪽 사람이 너무 적으면 확인이 멈춥니다. 이때는 새 근거보다 사람을 먼저 모읍니다.</li><li>짝으로 쓰는 일은 수고롭습니다. 쓰기 어려우면 출처를 맞춰 보거나 이의를 내는 것부터 할 수 있습니다.</li></ul>
   <h2>시험판에서 되는 것</h2><p>짝으로 쓰기, 상대편 확인, 원문 주소와 사진 붙이기, 출처 확인, 이의와 답, 후보와 투표, 기록으로 옮기기, 끝난 주제 다시 올리기를 이 브라우저 안에서 역할을 바꿔 가며 해 볼 수 있습니다. 여러 사람이 함께 쓰는 저장소, 로그인, 이름별 이력은 아직 없습니다.</p></div></div>`;
 const pageAbout = () => `<div class="mid page"><h1>처음 오셨나요?</h1><p class="lead">이곳은 한 주제를 두 달 동안 찬성과 반대로 나누어 끝까지 따져 보는 곳입니다. 누가 이겼는지는 알려드리지 않습니다. 두 주장이 어디에서 갈라지는지를 보여드립니다.</p>
-  <h2>읽는 법</h2><ol style="padding-left:22px"><li>주장 하나를 누르면 그 주장에 대한 찬성과 반대가 다시 나옵니다.</li><li>근거마다 전제, 논리, 출처가 있습니다. 전제는 말없이 믿고 있는 것이고, 논리는 그 전제에서 근거가 나오는 까닭입니다.</li><li>전제나 논리를 누르면 그 문장이 새 주제가 되어 또 찬반으로 갈라집니다. 반론은 거기에 있습니다.</li><li>끝까지 내려가면 사실로는 답할 수 없는 더 근본적인 질문이 남습니다.</li></ol>
-  <h2>출처에 붙는 표시</h2><table><tbody><tr><th>확인됨</th><td>쓴 사람이 아닌 다른 사람이 원문이나 문서 사진을 직접 보고 맞다고 했습니다.</td></tr><tr><th>출처 확인 전</th><td>출처는 있지만 아직 다른 사람이 보지 않았습니다. 직접 열어 보세요.</td></tr><tr><th>다툼 있음</th><td>자료끼리 다르거나, 원문과 다르다고 한 사람이 있습니다.</td></tr><tr><th>아직 모름</th><td>확인할 자료를 찾지 못했습니다.</td></tr><tr><th>예측</th><td>아직 일어나지 않은 일입니다.</td></tr><tr><th>의견</th><td>누군가의 판단입니다.</td></tr></tbody></table>
+  <h2>읽는 법</h2><ol style="padding-left:22px"><li>주장 하나를 누르면 그 주장에 대한 찬성과 반대가 다시 나옵니다.</li><li>근거마다 설명과 전제, 논리, 근거 자료가 있습니다. 전제는 말없이 믿고 있는 것이고, 논리는 그 전제에서 근거가 나오는 까닭입니다.</li><li>전제나 논리를 누르면 그 문장이 새 주제가 되어 또 찬반으로 갈라집니다. 반론은 거기에 있습니다.</li><li>끝까지 내려가면 사실로는 답할 수 없는 더 근본적인 질문이 남습니다.</li></ol>
+  <h2>출처에 붙는 표시</h2><table><tbody><tr><th>확인됨</th><td>자료를 올린 사람이 아닌 다른 사람이 원문이나 문서 사진을 직접 보고 맞다고 했습니다.</td></tr><tr><th>출처 확인 전</th><td>출처는 있지만 아직 다른 사람이 보지 않았습니다. 직접 열어 보세요.</td></tr><tr><th>다툼 있음</th><td>자료끼리 다르거나, 원문과 다르다고 한 사람이 있습니다.</td></tr><tr><th>아직 모름</th><td>확인할 자료를 찾지 못했습니다.</td></tr><tr><th>예측</th><td>아직 일어나지 않은 일입니다.</td></tr><tr><th>의견</th><td>누군가의 판단입니다.</td></tr></tbody></table>
   <h2>알아둘 점</h2><p>점검을 지난 주장도 틀릴 수 있습니다. 여기에는 ‘검증됨’이라는 표시가 없습니다. 아직 흠을 찾지 못했다는 뜻으로 읽어 주세요.</p>
   <h2>자세한 안내서</h2><p>목적과 작동 방식, 사실과 통계를 다루는 법, 논리의 오류, 이용자 규칙과 한계를 그림과 함께 담았습니다.</p><p style="margin-top:14px"><a class="btn on" href="guide.pdf" download="이용 안내서.pdf" data-act="pdf">안내서 내려받기 (PDF)</a></p></div>`;
 
@@ -209,17 +251,19 @@ const publish = (a, mark) => { const b = twin(a); [a, b].forEach((x) => { if (x)
 const ACT = {
   fold: (id, e) => { open[id] = e.getAttribute('aria-expanded') !== 'true'; },
   cancel: clear,
-  'ai-leave': () => { rec = -1; path = []; top_(); },
+  'ai-leave': () => { rec = -1; lib = false; path = []; top_(); },
   'ai-copy': async () => { const t = $('#prompt'); if (!(S.aiq || '').trim()) { say('먼저 주제를 적어 주세요.'); $('#ai-q').focus(); return true; } try { await navigator.clipboard.writeText(t.value); say('복사했습니다. 웹 검색이 되는 AI에 붙여 넣으세요.'); } catch (e) { t.focus(); t.select(); say('자동으로 복사하지 못했습니다. 글이 선택되어 있으니 직접 복사해 주세요.'); } return true; },
-  'ai-open': () => { const r = aiRead($('#ai-a').value); if (r.err) { $('#ai-err').textContent = r.err; return true; } S.ai = r.topic; rec = -2; path = []; open = {}; top_(); },
-  'ai-last': () => { rec = -2; path = []; top_(); },
+  'ai-open': () => { const r = aiRead($('#ai-a').value); if (r.err) { $('#ai-err').textContent = r.err; return true; } if (S.ai) S.aiOld = [S.ai, ...(S.aiOld || [])].slice(0, 6); S.ai = r.topic; if (r.part) { S.ai.note = 'AI의 답이 중간에 잘려 앞부분만 펼쳤습니다. 빠진 주장이 있을 수 있습니다.'; say('답이 중간에 잘려 있어 앞부분만 펼쳤습니다.'); } rec = -2; lib = false; path = []; open = {}; top_(); },
+  'dig-copy': async (id) => { const v = digPrompt(S.ai.title, id.split(',').map((x) => spot(S.ai, unaddr(x)))); try { await navigator.clipboard.writeText(v); say('복사했습니다. AI에게 붙여 넣으세요.'); } catch (e) { const d = $('#dig details'), t = $('#dig-p'); d.open = true; t.focus(); t.select(); say('자동으로 복사하지 못했습니다. 글이 선택되어 있으니 직접 복사해 주세요.'); } return true; },
+  'dig-ok': () => { const r = aiGraft($('#dig-a').value, look(S.ai)); if (r.err) { $('#dig-err').textContent = r.err; return true; } S.ai.missing = [...new Set([...r.missing, ...S.ai.missing])].slice(0, 40); if (r.urls && S.ai.how === 'nourl') S.ai.how = 'web'; say(`${r.add || r.all ? `근거 ${r.add}개와 반론 ${Math.max(0, r.all - r.add - r.same)}개를` : '설명을'} 붙였습니다.${r.part ? ' 답이 중간에 잘려 앞부분만 붙였습니다.' : ''}${path.length ? '' : ' 다음 글을 복사해 이어 갈 수 있습니다.'}`); if (!path.length) setTimeout(() => $('#dig')?.scrollIntoView({ block: 'start' }), 30); },
+  'ai-last': (id) => { if (+id) { const l = [S.ai, ...S.aiOld], [x] = l.splice(+id, 1); S.ai = x; S.aiOld = l; } rec = -2; path = []; top_(); },
   leave: () => { rec = -1; path = []; },
   pair: () => { if (!me()) { say('먼저 위의 ‘내 역할’에서 찬성 참여나 반대 참여를 고르세요.'); $('#role').focus(); return true; } const v = path[0][0] === 'q' ? me() : me() * polarity(S.topic, path); S.form = { kind: 'pair', side: v > 0 ? 'A' : 'B' }; },
   'pair-ok': () => {
     const f = S.form; f.err = ''; if (!need({ '왼쪽 핵심 문장': f.at, '왼쪽 전제': f.ap, '왼쪽 논리': f.al, '오른쪽 핵심 문장': f.bt, '오른쪽 전제': f.bp, '오른쪽 논리': f.bl })) return true;
     for (const [k, n] of [['a', '왼쪽'], ['b', '오른쪽']]) { if (f[k + 'f'] && !f[k + 's']) { f.err = n + ' 사실의 상태를 골라 주세요.'; return; } if (f[k + 's'] === '출처 있음' && !(f[k + 'src'] && (web(f[k + 'url']) || pic(f[k + 'img'])))) { f.err = n + ' 원출처의 이름과, https://로 시작하는 주소나 문서 사진을 넣어 주세요.'; return; } }
     const n = at(S.topic, path), v = path[0][0] === 'q' ? 1 : polarity(S.topic, path), pair = 'x' + (++SEQ);
-    const mk = (k, s) => ag({ t: f[k + 't'].trim(), p: nd({ t: f[k + 'p'].trim() }), l: nd({ t: f[k + 'l'].trim() }), f: (f[k + 'f'] || '').trim(), st: f[k + 'f'] ? (f[k + 's'] === '출처 있음' ? '출처 확인 전' : f[k + 's']) : '', src: (f[k + 'src'] || '').trim(), url: web((f[k + 'url'] || '').trim()), img: pic(f[k + 'img']), by: S.role, eff: s === 'A' ? v : -v, state: 'wait', pair, steel: s !== f.side });
+    const mk = (k, s) => ag({ t: f[k + 't'].trim(), x: (f[k + 'x'] || '').trim(), no: (f[k + 'no'] || '').trim(), p: nd({ t: f[k + 'p'].trim() }), l: nd({ t: f[k + 'l'].trim() }), f: (f[k + 'f'] || '').trim(), st: f[k + 'f'] ? (f[k + 's'] === '출처 있음' ? '출처 확인 전' : f[k + 's']) : '', src: (f[k + 'src'] || '').trim(), url: web((f[k + 'url'] || '').trim()), img: pic(f[k + 'img']), by: S.role, eff: s === 'A' ? v : -v, state: 'wait', pair, steel: s !== f.side });
     n.A.push(mk('a', 'A')); n.B.push(mk('b', 'B')); clear(); say('올렸습니다. 상대편이 자기 쪽 글을 확인하면 두 근거가 함께 공개됩니다.');
   },
   yes: (id) => { publish(locate(id).a); say('두 근거를 함께 공개했습니다.'); },
@@ -231,16 +275,20 @@ const ACT = {
   direct: (id) => { const { a } = locate(id); S.form = { kind: 'direct', id, t: a.t, p: a.p.t, l: a.l.t }; },
   'direct-ok': () => { const f = S.form; if (!need({ '핵심 문장': f.t, 전제: f.p, 논리: f.l })) return true; const { a } = locate(f.id); a.t = f.t; a.p.t = f.p; a.l.t = f.l; publish(a, '당사자가 고침'); clear(); say('고친 글로 두 근거를 함께 공개했습니다.'); },
   seen: (id) => { opened.add(id); return true; },
-  check: (id) => { if (!opened.has(id)) { say('먼저 원문이나 문서 사진을 열어 본 뒤에 눌러 주세요.'); return true; } const { a } = locate(id); a.ck = a.ck || { ok: [], no: [] }; a.ck.ok.push(S.role); a.st = a.ck.no.length ? '다툼 있음' : '확인됨'; say(a.st === '확인됨' ? '‘확인됨’을 붙였습니다.' : '확인을 남겼습니다. 다르다고 한 사람이 있어 ‘다툼 있음’으로 둡니다.'); },
+  check: (id) => { if (!opened.has(id)) { say('먼저 원문이나 문서 사진을 열어 본 뒤에 눌러 주세요.'); return true; } const a = mat(id); a.ck = a.ck || { ok: [], no: [] }; a.ck.ok.push(S.role); a.st = a.ck.no.length ? '다툼 있음' : '확인됨'; say(a.st === '확인됨' ? '‘확인됨’을 붙였습니다.' : '확인을 남겼습니다. 다르다고 한 사람이 있어 ‘다툼 있음’으로 둡니다.'); },
   differ: (id) => { if (!opened.has(id)) { say('먼저 원문이나 문서 사진을 열어 본 뒤에 눌러 주세요.'); return true; } S.form = { kind: 'differ', id }; },
-  'differ-ok': () => { if (!need({ '다른 곳': S.form.why })) return true; const { a } = locate(S.form.id); a.ck = a.ck || { ok: [], no: [] }; a.ck.no.push({ by: S.role, why: S.form.why }); a.st = '다툼 있음'; clear(); say('‘다툼 있음’으로 바꾸고 까닭을 함께 남겼습니다.'); },
+  'differ-ok': () => { if (!need({ '다른 곳': S.form.why })) return true; const a = mat(S.form.id); a.ck = a.ck || { ok: [], no: [] }; a.ck.no.push({ by: S.role, why: S.form.why }); a.st = '다툼 있음'; clear(); say('‘다툼 있음’으로 바꾸고 까닭을 함께 남겼습니다.'); },
+  mat: (id) => { open[id] = true; S.form = { kind: 'mat', id }; },
+  'mat-ok': () => { const f = S.form; f.err = ''; if (!need({ '자료의 이름': f.n, '자료가 말하는 것': f.q, '알 수 없는 것': f.no })) return true; const u = web((f.url || '').trim()), im = pic(f.img); if (!u && !im) { f.err = 'https://로 시작하는 주소나 문서 사진을 넣어 주세요.'; return; } const { a } = locate(f.id); (a.refs = a.refs || []).push({ n: f.n.trim(), url: u, img: im, q: f.q.trim(), no: f.no.trim(), st: '출처 확인 전', by: S.role }); clear(); say('자료를 붙였습니다. 다른 사람이 직접 보면 ‘확인됨’이 됩니다.'); },
+  lib: () => { lib = true; path = []; top_(); }, 'lib-off': () => { lib = false; top_(); }, 'more-use': (id) => { open['u' + id] = true; },
+  jump: (v) => { const [p, id] = v.split('|'); lib = false; path = unaddr(p); const n = at(T(), path), k = n.B.some((a) => a.id === id) ? 'B' : 'A'; tab = k; [...n.A, ...n.B].forEach((a) => { open[a.id] = a.id === id; }); setTimeout(() => $('#' + id)?.scrollIntoView({ block: 'start' }), 30); },
   unpic: (n) => { delete S.form[n]; },
-  edit: (id) => { const { a, p } = locate(id); view = 'topic'; path = p; open[id] = true; S.form = { kind: 'edit', id, t: a.t, p: a.p.t, l: a.l.t, f: a.f, src: a.src, url: a.url || '', img: a.img || '' }; if (location.hash !== '#topic') history.replaceState(null, '', '#topic'); setTimeout(() => $('#' + id)?.scrollIntoView({ block: 'center' }), 30); },
+  edit: (id) => { const { a, p } = locate(id); view = 'topic'; path = p; open[id] = true; S.form = { kind: 'edit', id, x: a.x || '', t: a.t, p: a.p.t, l: a.l.t, f: a.f, src: a.src, url: a.url || '', img: a.img || '' }; if (location.hash !== '#topic') history.replaceState(null, '', '#topic'); setTimeout(() => $('#' + id)?.scrollIntoView({ block: 'center' }), 30); },
   'edit-ok': () => {
     const f = S.form; f.err = ''; if (!need({ '핵심 문장': f.t, 전제: f.p, 논리: f.l })) return true; const { a } = locate(f.id), u = web((f.url || '').trim());
     if (f.url && !u) { f.err = '원문 주소는 https://로 시작해야 합니다.'; return; }
     if (a.f !== f.f || a.src !== f.src || (a.url || '') !== u || (a.img || '') !== (f.img || '')) { delete a.ck; a.by = S.role; opened.delete(a.id); a.st = !f.f ? '' : u || f.img ? '출처 확인 전' : '아직 모름'; }
-    Object.assign(a, { t: f.t, f: f.f, src: f.src, url: u, img: pic(f.img) }); a.p.t = f.p; a.l.t = f.l; if (!a.mark.includes('스스로 고침')) a.mark.push('스스로 고침');
+    Object.assign(a, { t: f.t, x: f.x || '', f: f.f, src: f.src, url: u, img: pic(f.img) }); a.p.t = f.p; a.l.t = f.l; if (!a.mark.includes('스스로 고침')) a.mark.push('스스로 고침');
     let back = ''; if (a.obj && a.obj.state !== 'done') { S.ticket[a.obj.by]++; a.obj.state = 'done'; back = ' 이의를 낸 사람에게 제기권 한 장이 돌아갔습니다.'; } clear(); say('고친 글을 올렸습니다.' + back);
   },
   object: (id) => { const { a } = locate(id); if (a.obj && a.obj.state !== 'done') { say('시험판에서는 근거 하나에 이의를 하나만 달 수 있습니다.'); return true; } if (S.ticket[S.role] < 1) { say('이 주제에서 쓸 수 있는 이의 제기권을 모두 썼습니다.'); return true; } open[id] = true; S.form = { kind: 'object', id }; },
@@ -269,16 +317,16 @@ const ACT = {
 };
 document.addEventListener('click', async (ev) => {
   const e = ev.target.closest('button,a'); if (!e) return; const d = e.dataset;
-  if (e.closest('header') && e.getAttribute('href') === (location.hash || '#topic')) { ev.preventDefault(); rec = -1; path = []; clear(); draw_(); top_(); return; } // 같은 메뉴를 다시 누르면 그 메뉴의 첫 화면으로
+  if (e.closest('header') && e.getAttribute('href') === (location.hash || '#topic')) { ev.preventDefault(); rec = -1; lib = false; path = []; clear(); draw_(); top_(); return; } // 같은 메뉴를 다시 누르면 그 메뉴의 첫 화면으로
   if (d.act) { const stay = await ACT[d.act](d.id, e, ev); if (d.act !== 'reset') delete open.reset; save(); if (!stay) draw_(); return; }
   if (d.go) { const [s, i] = d.go.split('.'); path = [[s, +i]]; } else if (d.in) { const [i, k] = d.in.split('.'); path = [...path, [i, k]]; } else if (d.up !== undefined) { if (d.up === 'more') { open.trail = true; return draw_(); } path = d.up ? path.slice(0, +d.up) : []; } else if (d.tab) { tab = d.tab; return draw_(); } else if (d.rec) { rec = +d.rec; path = []; } else return;
-  open.trail = false; tab = 'A'; clear(); draw_(); top_();
+  lib = false; open.trail = false; tab = 'A'; clear(); draw_(); top_();
 });
 document.addEventListener('toggle', (ev) => { const id = ev.target.dataset && ev.target.dataset.seen; if (id && ev.target.open) opened.add(id); }, true);
 // 사진은 줄여서 다시 그린다. 이때 찍은 곳 같은 숨은 정보도 사라진다.
 async function takePhoto(file, n) { try { const b = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height); S.form[n] = c.toDataURL('image/jpeg', 0.72); save(); draw_(); } catch (e) { say('이 사진은 읽을 수 없습니다. JPG나 PNG로 골라 주세요.'); } }
 document.addEventListener('input', (ev) => { const k = ev.target.dataset.ai; if (k) { S[k] = ev.target.value; $('#prompt').value = aiPrompt(S.aiq || '', S.aim || '', S.aik !== 'text'); $('#ai-paste').hidden = S.aik === 'text'; save(); return; } const f = ev.target.dataset.f; if (f) { S.form[f] = ev.target.value; save(); } });
 document.addEventListener('change', (ev) => { if (ev.target.dataset.pic) { if (ev.target.files[0]) takePhoto(ev.target.files[0], ev.target.dataset.pic); return; } if (ev.target.id === 'role') { S.role = ev.target.value; clear(); } else if (ev.target.id === 'phase') { S.phase = ev.target.value; clear(); } else return; save(); draw_(); });
-addEventListener('hashchange', () => { clear(); route(); top_(); });
+addEventListener('hashchange', () => { clear(); lib = false; route(); top_(); });
 route();
 }

@@ -60,11 +60,21 @@ main{padding:26px 0 64px;min-height:70vh}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;max-width:min(560px,92vw);z-index:9}
 @media(max-width:700px){.time{grid-template-columns:1fr}.time div{border-top:0;border-left:5px solid var(--line);padding:2px 0 12px 12px}.cand{grid-template-columns:100%}.rule{grid-template-columns:34px minmax(0,1fr)}.rule .why{grid-column:1/-1}}
 </style>
+<style>
+.read{max-width:680px;margin:22px auto 0}.read p,.say p{font-family:'Gowun Batang',serif;font-size:18px;line-height:1.85;text-wrap:pretty}.read p+p{margin-top:12px}
+.lose{display:grid;grid-template-columns:47% 47%;justify-content:space-between;margin-top:22px}.lose div{border-top:1px solid var(--k);padding-top:10px;text-align:center}.lose b{display:block;font-size:15px;font-weight:600;color:var(--k)}.lose p{font-family:'Gowun Batang',serif;font-size:17px;text-wrap:balance}
+.say{padding:4px 6px 10px}.say p{font-size:17px;line-height:1.8}
+.src{text-align:left;padding:14px 20px 16px}.src>b{display:block;text-align:center}.src .fact{font-family:'Gowun Batang',serif;font-size:17px;margin-top:4px;text-wrap:pretty}.src .acts{justify-content:flex-start}
+.mat{border-top:1px solid var(--line);margin-top:12px;padding-top:11px}.mat h4{margin:0;font-size:16px;font-weight:600;line-height:1.5}.mat dl{margin:6px 0 0;display:grid;gap:5px;font-size:15px}.mat dt{font-weight:600;color:var(--k)}.mat dd{margin:0}
+.lib{border-top:1px solid var(--line);padding:14px 0 16px}.lib h3{font-size:18px;line-height:1.5}.use{display:flex;flex-wrap:wrap;gap:0 18px}.use button{min-height:44px;text-align:left;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+@media(max-width:700px){.lose{grid-template-columns:100%;gap:14px}.src{padding:14px 16px 16px}.read p{font-size:17px}}
+</style>
 <main><div class="wrap" id="view"><p class="c soft">불러오고 있습니다.</p></div></main>
 <footer class="wrap c soft sm" style="border-top:1px solid var(--line);padding-block:18px 40px">광고, 유료 기능, 후원금이 없는 비영리 사이트입니다.</footer>
 <div id="say" role="status" aria-live="polite"></div>
 <script src="rules.js"></script>
 <script src="data.js"></script>
+<script src="deep.js"></script>
 <script src="ai.js"></script>
 <script src="app.js"></script>
 </body>
